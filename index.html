@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lézer és Tükör Logikai Játék - Ranglistával</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #1a1a2e; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+        h1 { color: #00fff0; text-shadow: 0 0 10px rgba(0,255,240,0.5); margin: 5px; }
+        #game-container { text-align: center; background: #162447; padding: 20px; border-radius: 15px; box-shadow: 0 0 25px #000; position: relative; }
+        #info-panel { margin-bottom: 10px; font-size: 1.1rem; font-weight: bold; display: flex; justify-content: space-around; background: #1f4068; padding: 8px; border-radius: 5px; }
+        #canvas-container { position: relative; display: inline-block; background: #1f4068; border: 4px solid #e43f5a; border-radius: 8px; cursor: pointer; }
+        canvas { display: block; }
+        .btn { background-color: #e43f5a; color: white; border: none; padding: 10px 20px; font-weight: bold; border-radius: 5px; cursor: pointer; margin-top: 15px; font-size: 1rem; transition: background-color 0.2s; }
+        .btn:hover { background-color: #ff4d6d; }
+        .btn-secondary { background-color: #4e5180; margin-left: 10px; }
+        .btn-secondary:hover { background-color: #6569a3; }
+        #start-screen, #victory-screen, #game-over-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(22,36,71,0.98); flex-direction: column; align-items: center; justify-content: center; border-radius: 11px; z-index: 10; display: flex; box-sizing: border-box; padding: 20px; }
+        #victory-screen, #game-over-screen { display: none; background: rgba(22,36,71,0.95); justify-content: center; }
+        #start-screen h2, #victory-screen h2, #game-over-screen h2 { color: #00fff0; font-size: 1.8rem; margin: 0 0 10px 0; }
+        .instruction-box { text-align: left; background: #1f4068; padding: 15px; border-radius: 8px; border-left: 4px solid #00fff0; font-size: 0.95rem; line-height: 1.4; max-width: 420px; }
+        .instruction-box ul { margin: 5px 0 0 0; padding-left: 20px; }
+        .leaderboard-table { width: 90%; margin: 10px 0; border-collapse: collapse; font-size: 0.9rem; }
+        .leaderboard-table th, .leaderboard-table td { padding: 5px; border-bottom: 1px solid #252850; text-align: center; }
+        .leaderboard-table th { color: #00fff0; }
+        .input-group { margin: 10px 0; display: flex; flex-direction: column; align-items: center; }
+        .input-group input { padding: 8px; border-radius: 5px; border: 2px solid #00fff0; background: #1a1a2e; color: #fff; text-align: center; font-size: 1rem; margin-top: 5px; width: 200px; }
+    </style>
+</head>
+<body>
+    <h1>Lézerfény Tükröződés</h1>
+    <div id="game-container">
+        <div id="info-panel">
+            <div>Szint: <span id="level-num">1</span>/10</div>
+            <div>Kattintások: <span id="clicks-num">0</span></div>
+            <div>Idő: <span id="time-num">0</span>s</div>
+            <div>Pontszám: <span id="score-num">0</span></div>
+        </div>
+        <div id="canvas-container">
+            <canvas id="gameCanvas" width="500" height="500"></canvas>
+            <div id="start-screen">
+                <h2>Üdvözöllek a játékban!</h2>
+                <div class="instruction-box">
+                    <strong>Küldetésed:</strong> Juttasd el a sugarat a célig a síktükrök elforgatásával.<br><br>
+                    <strong>Szabályok és pontozás:</strong>
+                    <ul>
+                        <li>Minden sikeresen teljesített pálya <strong>2 pontot</strong> ér (összesen max. 20 pont).</li>
+                        <li>Ha elakadsz, a <em>Pálya átugrása</em> gombbal továbbléphetsz, de ezért nem jár pont.</li>
+                        <li>Azonos pontszám esetén a <strong>gyorsabb teljesítési idő</strong> rangsorol!</li>
+                    </ul>
+                </div>
+                <button class="btn" onclick="startGame()">Játék indítása</button>
+            </div>
+            <div id="victory-screen">
+                <h2>Szint Teljesítve! (+2 pont)</h2>
+                <p>Aktuális összpontszámod: <span id="vic-score-display">0</span></p>
+                <button class="btn" id="next-btn" onclick="nextLevel()">Következő pálya</button>
+            </div>
+            <div id="game-over-screen">
+                <h2>Játék Vége!</h2>
+                <p>Elérted a 10. pálya végét.</p>
+                <p>Végső eredményed: <strong style="color:#00fff0;"><span id="final-score-display">0</span> pont</strong> (<span id="final-time-display">0</span> mp)</p>
+                <div class="input-group" id="name-input-container">
+                    <label for="player-name">Írd be a neved a ranglistához:</label>
+                    <input type="text" id="player-name" maxlength="15" placeholder="Játékosnév">
+                    <button class="btn" onclick="submitScore()">Pontszám mentése</button>
+                </div>
+                <h3 style="margin-top: 10px; margin-bottom: 5px; color: #00fff0;">Globális Top 5 Ranglista</h3>
+                <table class="leaderboard-table">
+                    <thead><tr><th>Helyezés</th><th>Név</th><th>Pontszám</th><th>Idő</th></tr></thead>
+                    <tbody id="leaderboard-body"><tr><td colspan="4">Pontszám mentése után frissül...</td></tr></tbody>
+                </table>
+                <button class="btn" onclick="restartGameFromScratch()">Új játék indítása</button>
+            </div>
+        </div>
+        <div>
+            <button class="btn btn-secondary" id="skip-btn" onclick="skipLevel()">Pálya átugrása</button>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script>
+        const firebaseConfig = {
+          apiKey: "AIzaSyC4ypKsFziwbyOQ87Sb-1PrrIZcvLf1_xQ",
+          authDomain: "://firebaseapp.com",
+          databaseURL: "https://fizikadomino-default-rtdb.europe-west1.firebasedatabase.app",
+          projectId: "fizikadomino",
+          storageBucket: "fizikadomino.firebasestorage.app",
+          messagingSenderId: "272119065201",
+          appId: "1:272119065201:web:c6bdc223fd9a61394f49d0",
+          measurementId: "G-6PNNLQV1GH"
+        };
+
+        const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
+        const levelNumDisplay = document.getElementById('level-num'), victoryScreen = document.getElementById('victory-screen');
+        const startScreen = document.getElementById('start-screen'), gameOverScreen = document.getElementById('game-over-screen');
+        const clicksDisplay = document.getElementById('clicks-num'), timeDisplay = document.getElementById('time-num'), scoreDisplay = document.getElementById('score-num');
+        const GRID_SIZE = 50, COLS = 10, ROWS = 10;
+        
+        let currentLevel = 0, mirrors = [], laserStart = {}, target = {}, win = false;
+        let totalClicks = 0, levelClicks = 0, totalTime = 0, levelSeconds = 0, totalScore = 0, timerInterval = null;
+
+        const levels = [
+            { laser: { x: 1, y: 5, dirX: 1, dirY: 0 }, target: { x: 5, y: 8 }, mirrors: [{ x: 5, y: 5 }] },
+            { laser: { x: 1, y: 2, dirX: 1, dirY: 0 }, target: { x: 8, y: 7 }, mirrors: [{ x: 4, y: 2 }, { x: 4, y: 7 }] },
+            { laser: { x: 2, y: 1, dirX: 0, dirY: 1 }, target: { x: 7, y: 2 }, mirrors: [{ x: 2, y: 5 }, { x: 7, y: 5 }, { x: 7, y: 8 }] },
+            { laser: { x: 1, y: 8, dirX: 1, dirY: 0 }, target: { x: 5, y: 5 }, mirrors: [{ x: 8, y: 8 }, { x: 8, y: 2 }, { x: 3, y: 2 }, { x: 3, y: 5 }] },
+            { laser: { x: 1, y: 1, dirX: 1, dirY: 0 }, target: { x: 5, y: 5 }, mirrors: [{ x: 8, y: 1 }, { x: 8, y: 8 }, { x: 2, y: 8 }, { x: 2, y: 3 }, { x: 5, y: 3 }, { x: 5, y: 7 }] },
+            { laser: { x: 0, y: 4, dirX: 1, dirY: 0 }, target: { x: 9, y: 4 }, mirrors: [{ x: 3, y: 4 }, { x: 3, y: 1 }, { x: 6, y: 1 }, { x: 6, y: 7 }, { x: 8, y: 7 }, { x: 8, y: 4 }] },
+            { laser: { x: 4, y: 0, dirX: 0, dirY: 1 }, target: { x: 1, y: 1 }, mirrors: [{ x: 4, y: 3 }, { x: 8, y: 3 }, { x: 8, y: 8 }, { x: 1, y: 8 }, { x: 1, y: 5 }, { x: 6, y: 5 }] },
+            { laser: { x: 1, y: 9, dirX: 0, dirY: -1 }, target: { x: 8, y: 8 }, mirrors: [{ x: 1, y: 2 }, { x: 5, y: 2 }, { x: 5, y: 6 }, { x: 3, y: 6 }, { x: 3, y: 4 }, { x: 8, y: 4 }, { x: 8, y: 1 }] },
+            { laser: { x: 2, y: 0, dirX: 0, dirY: 1 }, target: { x: 5, y: 4 }, mirrors: [{ x: 2, y: 7 }, { x: 8, y: 7 }, { x: 8, y: 2 }, { x: 4, y: 2 }, { x: 4, y: 9 }, { x: 1, y: 9 }, { x: 1, y: 4 }, { x: 7, y: 4 }] },
+            { laser: { x: 0, y: 1, dirX: 1, dirY: 0 }, target: { x: 5, y: 9 }, mirrors: [{ x: 9, y: 1 }, { x: 9, y: 8 }, { x: 1, y: 8 }, { x: 1, y: 3 }, { x: 7, y: 3 }, { x: 7, y: 6 }, { x: 3, y: 6 }, { x: 3, y: 5 }, { x: 5, y: 5 }] }
+        ];
+
+        function getRandomAngle() {
+            const angles = new Array(0, 45, 90, 135, 180, 225, 270, 315);
+            return angles[Math.floor(Math.random() * angles.length)];
+        }
+
+        function startGame() {
+            startScreen.style.display = 'none';
+            startTimer();
+        }
+
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                levelSeconds++; totalTime++;
+                timeDisplay.innerText = totalTime;
+            }, 1000);
+        }
+
+        function initLevel(index) {
+            win = false; victoryScreen.style.display = 'none';
+            levelNumDisplay.innerText = index + 1;
+            levelClicks = 0; levelSeconds = 0;
+            const data = levels[index];
+			laserStart = { ...data.laser }; target = { ...data.target };
+            mirrors = data.mirrors.map(m => ({ x: m.x, y: m.y, angle: getRandomAngle() }));
+            draw();
+            if (startScreen.style.display === 'none' && gameOverScreen.style.display !== 'flex') startTimer();
+        }
+
+        function calculateLevelScore() {
+            totalScore += 2;
+            scoreDisplay.innerText = totalScore;
+        }
+
+        function drawGrid() {
+            ctx.strokeStyle = '#252850'; ctx.lineWidth = 1;
+            for (let i = 0; i <= COLS; i++) { ctx.beginPath(); ctx.moveTo(i * GRID_SIZE, 0); ctx.lineTo(i * GRID_SIZE, canvas.height); ctx.stroke(); }
+            for (let j = 0; j <= ROWS; j++) { ctx.beginPath(); ctx.moveTo(0, j * GRID_SIZE); ctx.lineTo(canvas.width, j * GRID_SIZE); ctx.stroke(); }
+        }
+
+        function drawTarget() {
+            const cx = target.x * GRID_SIZE + GRID_SIZE / 2, cy = target.y * GRID_SIZE + GRID_SIZE / 2;
+            ctx.beginPath(); ctx.arc(cx, cy, 15, 0, 2 * Math.PI); ctx.fillStyle = '#00ff00'; ctx.fill();
+            ctx.strokeStyle = '#1a1a2e'; ctx.lineWidth = 3; ctx.beginPath();
+            ctx.moveTo(cx - 20, cy); ctx.lineTo(cx + 20, cy); ctx.moveTo(cx, cy - 20); ctx.lineTo(cx, cy + 20); ctx.stroke();
+        }
+
+        function drawSource() {
+            const cx = laserStart.x * GRID_SIZE + GRID_SIZE / 2, cy = laserStart.y * GRID_SIZE + GRID_SIZE / 2;
+            ctx.fillStyle = '#ff0055'; ctx.fillRect(cx - 12, cy - 12, 24, 24);
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(cx - 12, cy - 12, 24, 24);
+        }
+
+        function drawMirrors() {
+            mirrors.forEach(m => {
+                const cx = m.x * GRID_SIZE + GRID_SIZE / 2, cy = m.y * GRID_SIZE + GRID_SIZE / 2;
+                ctx.save(); ctx.translate(cx, cy); ctx.rotate((m.angle * Math.PI) / 180);
+                ctx.strokeStyle = '#a6dcef'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(18, 0); ctx.stroke();
+                ctx.strokeStyle = '#4e5180'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-18, 2); ctx.lineTo(18, 2); ctx.stroke();
+                ctx.restore();
+            });
+        }
+
+        function calculateLaser() {
+            let currentX = laserStart.x, currentY = laserStart.y, dirX = laserStart.dirX, dirY = laserStart.dirY;
+            let path = [{ x: currentX * GRID_SIZE + GRID_SIZE / 2, y: currentY * GRID_SIZE + GRID_SIZE / 2 }];
+            let steps = 0; const maxSteps = 50;
+
+            while (steps < maxSteps) {
+                currentX += dirX; currentY += dirY;
+                if (currentX < 0 || currentX >= COLS || currentY < 0 || currentY >= ROWS) {
+                    path.push({ x: (currentX - dirX) * GRID_SIZE + GRID_SIZE / 2 + dirX * (GRID_SIZE / 2), y: (currentY - dirY) * GRID_SIZE + GRID_SIZE / 2 + dirY * (GRID_SIZE / 2) });
+                    break;
+                }
+                path.push({ x: currentX * GRID_SIZE + GRID_SIZE / 2, y: currentY * GRID_SIZE + GRID_SIZE / 2 });
+                if (currentX === target.x && currentY === target.y) { win = true; break; }
+                
+                let hitMirror = mirrors.find(m => m.x === currentX && m.y === currentY);
+                if (hitMirror) {
+                    let alpha = (hitMirror.angle * Math.PI) / 180, mx = Math.cos(alpha), my = Math.sin(alpha);
+                    let dot = dirX * mx + dirY * my;
+                    let newDirX = Math.round(2 * dot * mx - dirX), newDirY = Math.round(2 * dot * my - dirY);
+                    if ((newDirX === 0 && newDirY === 0) || (newDirX === -dirX && newDirY === -dirY)) { dirX = -dirX; dirY = -dirY; }
+                    else { dirX = newDirX; dirY = newDirY; }
+                }
+                steps++;
+            }
+            ctx.strokeStyle = '#ff0055'; ctx.lineWidth = 4; ctx.shadowBlur = 10; ctx.shadowColor = '#ff0055';
+            ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y);
+            for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+            ctx.stroke(); ctx.shadowBlur = 0;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height); drawGrid(); drawTarget(); drawSource(); calculateLaser(); drawMirrors();
+            if (win) { clearInterval(timerInterval); setTimeout(() => { showVictory(); }, 400); }
+        }
+
+        function showGameOver() {
+            clearInterval(timerInterval);
+            document.getElementById('final-score-display').innerText = totalScore;
+            document.getElementById('final-time-display').innerText = totalTime;
+            document.getElementById('name-input-container').style.display = 'flex';
+            gameOverScreen.style.display = 'flex';
+            loadLeaderboard();
+        }
+
+        function showVictory() {
+            calculateLevelScore();
+            if (currentLevel === levels.length - 1) { 
+                showGameOver();
+            } else { 
+                document.getElementById('vic-score-display').innerText = totalScore;
+                victoryScreen.style.display = 'flex'; 
+            }
+        }
+
+        function skipLevel() {
+            if (win || startScreen.style.display !== 'none' || gameOverScreen.style.display === 'flex' || victoryScreen.style.display === 'flex') return;
+            if (currentLevel === levels.length - 1) showGameOver();
+            else nextLevel();
+        }
+
+        function nextLevel() { currentLevel++; initLevel(currentLevel); }
+        function resetLevel() { initLevel(currentLevel); }
+
+        function restartGameFromScratch() {
+            currentLevel = 0; totalClicks = 0; totalTime = 0; totalScore = 0;
+            clicksDisplay.innerText = "0"; timeDisplay.innerText = "0"; scoreDisplay.innerText = "0";
+            gameOverScreen.style.display = 'none'; initLevel(currentLevel); startTimer();
+        }
+
+        function getDatabaseRef() {
+            try {
+                if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+                return firebase.database().ref('laser_game_leaderboard');
+            } catch(e) { console.warn("Firebase hiba: ", e); return null; }
+        }
+
+        function submitScore() {
+            const name = document.getElementById('player-name').value.trim() || "Névtelen Hős";
+            const dbRef = getDatabaseRef();
+            if (dbRef) {
+                dbRef.push({
+                    name: name,
+                    score: totalScore,
+                    time: totalTime,
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                })
+                .then(() => { 
+                    document.getElementById('name-input-container').style.display = 'none'; 
+                    loadLeaderboard(); 
+                })
+                .catch((e) => console.error("Mentési hiba: ", e));
+            } else { alert("Adatbázis nem elérhető!"); }
+        }
+
+        function loadLeaderboard() {
+            const tbody = document.getElementById('leaderboard-body');
+            tbody.innerHTML = '<tr><td colspan="4">Frissítés...</td></tr>';
+            const dbRef = getDatabaseRef();
+            if (dbRef) {
+                dbRef.once('value').then((snapshot) => {
+                    tbody.innerHTML = '';
+                    let results = [];
+                    snapshot.forEach((childSnapshot) => {
+                        results.push(childSnapshot.data ? childSnapshot.data() : childSnapshot.val());
+                    });
+                    
+                    results.sort((a, b) => {
+                        if (b.score !== a.score) {
+                            return b.score - a.score;
+                        }
+                        const timeA = a.time !== undefined ? a.time : Infinity;
+                        const timeB = b.time !== undefined ? b.time : Infinity;
+                        return timeA - timeB;
+                    });
+                    
+                    const top5 = results.slice(0, 5);
+                    let idx = 1;
+                    top5.forEach((d) => {
+                        const timeText = d.time !== undefined ? `${d.time}s` : '-';
+                        tbody.innerHTML += `<tr><td>${idx}.</td><td>${d.name}</td><td><strong>${d.score}</strong></td><td>${timeText}</td></tr>`;
+                        idx++;
+                    });
+                    if (idx === 1) tbody.innerHTML = '<tr><td colspan="4">Még nincs eredmény.</td></tr>';
+                }).catch((e) => { 
+                    tbody.innerHTML = '<tr><td colspan="4">Hiba a betöltéskor.</td></tr>'; 
+                    console.error(e);
+                });
+            } else { tbody.innerHTML = '<tr><td colspan="4">Firebase hiba.</td></tr>'; }
+        }
+
+        canvas.addEventListener('click', function(event) {
+            if (win || startScreen.style.display !== 'none' || gameOverScreen.style.display === 'flex' || victoryScreen.style.display === 'flex') return;
+            const rect = canvas.getBoundingClientRect();
+            const cellX = Math.floor((event.clientX - rect.left) / GRID_SIZE), cellY = Math.floor((event.clientY - rect.top) / GRID_SIZE);
+            let clickedMirror = mirrors.find(m => m.x === cellX && m.y === cellY);
+            if (clickedMirror) { 
+                clickedMirror.angle = (clickedMirror.angle + 45) % 360; 
+                levelClicks++; totalClicks++; clicksDisplay.innerText = totalClicks; draw(); 
+            }
+        });
+
+        initLevel(currentLevel);
+    </script>
+</body>
+</html>
